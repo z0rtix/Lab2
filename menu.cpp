@@ -59,23 +59,33 @@ static bool readDouble(const char* prompt, double& outValue) {
 	}
 }
 
-static void buildIdIndex(const DynamicArray<Student>& students, IDictionary<PersonID, size_t>& index) {
-	for (size_t i = 0; i < students.getSize(); i++) {
-		index.add(students[i].getID(), i);
+static void addToLastNameIndex(
+	const std::string& lastName,
+	size_t pos,
+	IDictionary<std::string, DynamicArray<size_t>>& index
+) {
+	if (index.containsKey(lastName)) {
+		index.get(lastName).pushBack(pos);
+	} else {
+		DynamicArray<size_t> positions;
+		positions.pushBack(pos);
+		std::string key = lastName;
+		index.add(std::move(key), std::move(positions));
 	}
 }
 
-static void buildLastNameIndex(const DynamicArray<Student>& students, IDictionary<std::string, DynamicArray<size_t>>& index) {
-	for (size_t i = 0; i < students.getSize(); i++) {
-		std::string key = students[i].getLastName();
-		if (index.containsKey(key)) {
-			index.get(key).pushBack(i);
-		} else {
-			DynamicArray<size_t> positions;
-			positions.pushBack(i);
-			index.add(std::move(key), std::move(positions));
-		}
-	}
+static void addStudentToIndexes(
+	const Student& st,
+	size_t pos,
+	HashTableChaining<PersonID, size_t>& hashIdIndex,
+	SortedSeqDictionary<PersonID, size_t>& sortedIdIndex,
+	HashTableChaining<std::string, DynamicArray<size_t>>& hashNameIndex,
+	SortedSeqDictionary<std::string, DynamicArray<size_t>>& sortedNameIndex
+) {
+	hashIdIndex.add(st.getID(), pos);
+	sortedIdIndex.add(st.getID(), pos);
+	addToLastNameIndex(st.getLastName(), pos, hashNameIndex);
+	addToLastNameIndex(st.getLastName(), pos, sortedNameIndex);
 }
 
 static void rebuildAllIndexes(
@@ -89,10 +99,9 @@ static void rebuildAllIndexes(
 	sortedIdIndex.clear();
 	hashNameIndex.clear();
 	sortedNameIndex.clear();
-	buildIdIndex(students, hashIdIndex);
-	buildIdIndex(students, sortedIdIndex);
-	buildLastNameIndex(students, hashNameIndex);
-	buildLastNameIndex(students, sortedNameIndex);
+	for (size_t i = 0; i < students.getSize(); i++) {
+		addStudentToIndexes(students[i], i, hashIdIndex, sortedIdIndex, hashNameIndex, sortedNameIndex);
+	}
 }
 
 void runMenu() {
@@ -124,7 +133,7 @@ void runMenu() {
 		std::cout << "7. Показать состояние структур (размер, емкость, load factor)\n";
 		std::cout << "8. Демонстрация итераторов (обход первых 10 записей индексов)\n";
 		std::cout << "9. Запустить модульные тесты (16 блоков)\n";
-		std::cout << "10. Запустить бенчмарк (хеш-таблица и 4 режима бинпоиска + benchmarks.csv)\n";		
+		std::cout << "10. Запустить бенчмарк (хеш-таблица и 4 режима бинпоиска + benchmarks.csv)\n";
 		std::cout << "0. Выход\n";
 		std::cout << "---------------------------------------------------------------------\n";
 
@@ -145,6 +154,10 @@ void runMenu() {
 				continue;
 			}
 			if (!readInt("Порядок (1 - по возрастанию, 2 - обратный, 3 - случайный): ", orderChoice)) break;
+			if (orderChoice < 1 || orderChoice > 3) {
+				std::cout << "Ошибка: выберите 1, 2 или 3.\n";
+				continue;
+			}
 			DataOrder order = DataOrder::RANDOM;
 			if (orderChoice == 1) order = DataOrder::SORTED;
 			else if (orderChoice == 2) order = DataOrder::REVERSE;
@@ -155,26 +168,27 @@ void runMenu() {
 		} else if (choice == 2) {
 			int series = 0;
 			int number = 0;
-			double gpa = 0.0;
-			std::string firstName;
-			std::string lastName;
 			if (!readInt("Серия ID (число): ", series)) break;
 			if (!readInt("Номер ID (число): ", number)) break;
+			PersonID newId(series, number);
+			if (hashIdIndex.containsKey(newId)) {
+				std::cout << "Ошибка: студент с таким PersonID уже существует.\n";
+				continue;
+			}
+
+			std::string firstName;
+			std::string lastName;
+			double gpa = 0.0;
 			std::cout << "Имя (латиницей, без пробелов): ";
 			if (!(std::cin >> firstName)) break;
 			std::cout << "Фамилия (латиницей, без пробелов): ";
 			if (!(std::cin >> lastName)) break;
 			if (!readDouble("Средний балл (GPA): ", gpa)) break;
 
-			Student st(PersonID(series, number), firstName, lastName, gpa);
-			PersonID newId(series, number);
-			if (hashIdIndex.containsKey(newId)) {
-				std::cout << "Ошибка: студент с таким PersonID уже существует.\n";
-				continue;
-			}
-			students.pushBack(st);
-			rebuildAllIndexes(students, hashIdIndex, sortedIdIndex, hashNameIndex, sortedNameIndex);
-			std::cout << "Добавлен студент: " << st << "\n";
+			size_t pos = students.getSize();
+			students.pushBack(Student(newId, firstName, lastName, gpa));
+			addStudentToIndexes(students[pos], pos, hashIdIndex, sortedIdIndex, hashNameIndex, sortedNameIndex);
+			std::cout << "Добавлен студент: " << students[pos] << "\n";
 		} else if (choice == 3) {
 			if (students.isEmpty()) {
 				std::cout << "Список студентов пуст.\n";
@@ -182,6 +196,10 @@ void runMenu() {
 			}
 			int limit = 20;
 			if (!readInt("Сколько записей показать (0 - все): ", limit)) break;
+			if (limit < 0) {
+				std::cout << "Ошибка: число не может быть отрицательным.\n";
+				continue;
+			}
 			size_t toShow = students.getSize();
 			if (limit > 0 && static_cast<size_t>(limit) < toShow) {
 				toShow = static_cast<size_t>(limit);
@@ -224,7 +242,7 @@ void runMenu() {
 			}
 		} else if (choice == 5) {
 			std::string lastName;
-			std::cout << "Фамилия: ";
+			std::cout << "Фамилия (например, Morozov): ";
 			if (!(std::cin >> lastName)) break;
 
 			std::cout << "[Хеш-таблица] ";

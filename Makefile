@@ -1,15 +1,21 @@
 CXX = g++
-CXXFLAGS = -std=c++17 -Wall -Wextra -O2
-DEBUGFLAGS = -std=c++17 -Wall -Wextra -g -O0
+CXXFLAGS = -std=c++17 -Wall -Wextra -Wpedantic -O2
+DEBUGFLAGS = -std=c++17 -Wall -Wextra -Wpedantic -g -O0
+
 SRCS = main.cpp tests.cpp benchmark.cpp menu.cpp
 HEADERS = $(wildcard *.hpp)
-
+OBJS = $(SRCS:.cpp=.o)
 TARGET = lab2
+
+.PHONY: all run test bench valgrind clean rebuild
 
 all: $(TARGET)
 
-$(TARGET): $(SRCS) $(HEADERS)
-	$(CXX) $(CXXFLAGS) $(SRCS) -o $(TARGET)
+$(TARGET): $(OBJS)
+	$(CXX) $(CXXFLAGS) -o $@ $^
+
+%.o: %.cpp $(HEADERS)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 run: $(TARGET)
 	./$(TARGET)
@@ -25,4 +31,6 @@ valgrind: $(SRCS) $(HEADERS)
 	valgrind --leak-check=full --show-leak-kinds=all --track-origins=yes --error-exitcode=1 ./$(TARGET)_dbg --test
 
 clean:
-	rm -f $(TARGET) $(TARGET)_dbg
+	rm -f $(OBJS) $(TARGET) $(TARGET)_dbg
+
+rebuild: clean all

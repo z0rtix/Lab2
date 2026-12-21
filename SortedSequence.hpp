@@ -101,6 +101,46 @@ class SortedSequence : public ISortedSequence<T> {
 			return -1;
 		}
 
+		size_t fibonacciLowerBound(const T& element) const {
+			size_t n = data.getSize();
+			if (n == 0) {
+				return 0;
+			}
+			size_t fibM2 = 0;
+			size_t fibM1 = 1;
+			size_t fibM = 1;
+			while (fibM < n) {
+				fibM2 = fibM1;
+				fibM1 = fibM;
+				fibM = fibM1 + fibM2;
+			}
+			size_t base = 0;
+			size_t ans = n;
+			while (fibM > 1 && base < n) {
+				size_t i = base + fibM2 - 1;
+				if (i >= n) {
+					i = n - 1;
+				}
+				if (data[i] < element) {
+					base = i + 1;
+					fibM = fibM1;
+					fibM1 = fibM2;
+					fibM2 = fibM - fibM1;
+				} else {
+					ans = i;
+					fibM = fibM2;
+					fibM1 = fibM1 - fibM2;
+					fibM2 = fibM - fibM1;
+				}
+			}
+			if (fibM1 == 1 && base < n && !(data[base] < element)) {
+				if (base < ans) {
+					ans = base;
+				}
+			}
+			return ans;
+		}
+
 		class Iterator : public IIterator<T> {
 			private:
 				const DynamicArray<T>* data;
@@ -229,6 +269,9 @@ class SortedSequence : public ISortedSequence<T> {
 		}
 
 		size_t lowerBound(const T& element) const {
+			if (mode == SearchMode::FIBONACCI) {
+				return fibonacciLowerBound(element);
+			}
 			size_t left = 0;
 			size_t right = data.getSize();
 			while (left < right) {
