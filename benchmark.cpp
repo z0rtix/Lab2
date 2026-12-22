@@ -3,10 +3,10 @@
 #include "SortedSequence.hpp"
 
 #include <chrono>
-#include <cstdlib>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <random>
 #include <string>
 #include <utility>
 
@@ -49,9 +49,10 @@ DynamicArray<Student> generateStudents(size_t count, DataOrder order) {
 			result[count - 1 - i] = std::move(tmp);
 		}
 	} else if (order == DataOrder::RANDOM && count > 1) {
-		std::srand(42);
+		std::mt19937 rng(42);
 		for (size_t i = count - 1; i > 0; i--) {
-			size_t j = static_cast<size_t>(std::rand()) % (i + 1);
+			std::uniform_int_distribution<size_t> dist(0, i);
+			size_t j = dist(rng);
 			Student tmp = std::move(result[i]);
 			result[i] = std::move(result[j]);
 			result[j] = std::move(tmp);
@@ -88,6 +89,8 @@ void runBenchmarks() {
 		return;
 	}
 	csv << "Stage,Order,Size,HashTableUs,SortedHalfUs,SortedGoldenUs,SortedFibUs,SortedRatio1to3Us\n";
+
+	std::ios_base::fmtflags savedFlags = std::cout.flags();
 
 	std::cout << "\n=== Этап 1: построение индекса (вставка N элементов, мкс) ===\n";
 	std::cout << std::left << std::setw(8) << "N"
@@ -151,10 +154,10 @@ void runBenchmarks() {
 		DynamicArray<Student> data = generateStudents(n, DataOrder::SORTED);
 
 		DynamicArray<PersonID> queries(queryCount);
-		std::srand(777);
+		std::mt19937 rng(777);
+		std::uniform_int_distribution<size_t> dist(0, n - 1);
 		for (size_t i = 0; i < queryCount; i++) {
-			size_t idx = static_cast<size_t>(std::rand()) % n;
-			queries.pushBack(data[idx].getID());
+			queries.pushBack(data[dist(rng)].getID());
 		}
 
 		HashTableChaining<PersonID, size_t> hashDict;
@@ -194,7 +197,7 @@ void runBenchmarks() {
 		    << tHash << "," << tHalf << "," << tGolden << "," << tFib << "," << tRatio << "\n";
 	}
 	std::cout << std::string(70, '-') << "\n";
-	std::cout << std::left;
+	std::cout.flags(savedFlags);
 
 	csv.close();
 	std::cout << "\nРезультаты сохранены в benchmarks.csv\n";

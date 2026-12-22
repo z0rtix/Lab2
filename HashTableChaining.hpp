@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 
 
@@ -28,12 +29,34 @@ class HashTableChaining : public IDictionary<K, V> {
 			if (newCapacity < minCapacity) {
 				newCapacity = minCapacity;
 			}
-			DynamicArray<DynamicArray<Pair<K, V>>> newBuckets;
-			newBuckets.resize(newCapacity);
+			DynamicArray<size_t> bucketSizes;
+			bucketSizes.resize(newCapacity);
 			for (size_t i = 0; i < buckets.getSize(); i++) {
 				for (size_t j = 0; j < buckets[i].getSize(); j++) {
 					size_t idx = getBucketIndex(buckets[i][j].key, newCapacity);
-					newBuckets[idx].pushBack(std::move(buckets[i][j]));
+					bucketSizes[idx]++;
+				}
+			}
+
+			DynamicArray<DynamicArray<Pair<K, V>>> newBuckets;
+			newBuckets.resize(newCapacity);
+			for (size_t b = 0; b < newCapacity; b++) {
+				if (bucketSizes[b] > 0) {
+					newBuckets[b].reserve(bucketSizes[b]);
+				}
+			}
+
+			for (size_t i = 0; i < buckets.getSize(); i++) {
+				for (size_t j = 0; j < buckets[i].getSize(); j++) {
+					size_t idx = getBucketIndex(buckets[i][j].key, newCapacity);
+					if constexpr (std::is_nothrow_move_constructible_v<K> &&
+					              std::is_nothrow_move_constructible_v<V> &&
+					              std::is_nothrow_move_assignable_v<K> &&
+					              std::is_nothrow_move_assignable_v<V>) {
+						newBuckets[idx].pushBack(std::move(buckets[i][j]));
+					} else {
+						newBuckets[idx].pushBack(buckets[i][j]);
+					}
 				}
 			}
 			buckets = std::move(newBuckets);
@@ -114,9 +137,10 @@ class HashTableChaining : public IDictionary<K, V> {
 		};
 
 	public:
-		explicit HashTableChaining(size_t initialCapacity = minCapacity)
-			: capacity(initialCapacity < minCapacity ? minCapacity : initialCapacity) {
-			buckets.resize(capacity);
+		explicit HashTableChaining(size_t initialCapacity = minCapacity) {
+			size_t cap = initialCapacity < minCapacity ? minCapacity : initialCapacity;
+			buckets.resize(cap);
+			capacity = cap;
 		}
 
 		~HashTableChaining() override = default;
@@ -130,10 +154,8 @@ class HashTableChaining : public IDictionary<K, V> {
 
 		HashTableChaining& operator=(const HashTableChaining& other) {
 			if (this != &other) {
-				buckets = other.buckets;
-				count = other.count;
-				capacity = other.capacity;
-				hasher = other.hasher;
+				HashTableChaining tmp(other);
+				*this = std::move(tmp);
 			}
 			return *this;
 		}
@@ -224,11 +246,12 @@ class HashTableChaining : public IDictionary<K, V> {
 					return;
 				}
 			}
+			Pair<K, V> entry(key, value);
 			if ((count + 1) * 4 > capacity * 3) {
 				rehash(capacity * 2);
-				idx = getBucketIndex(key, capacity);
+				idx = getBucketIndex(entry.key, capacity);
 			}
-			buckets[idx].pushBack(Pair<K, V>(key, value));
+			buckets[idx].pushBack(std::move(entry));
 			count++;
 		}
 
@@ -244,11 +267,12 @@ class HashTableChaining : public IDictionary<K, V> {
 					return;
 				}
 			}
+			Pair<K, V> entry(std::move(key), std::move(value));
 			if ((count + 1) * 4 > capacity * 3) {
 				rehash(capacity * 2);
-				idx = getBucketIndex(key, capacity);
+				idx = getBucketIndex(entry.key, capacity);
 			}
-			buckets[idx].pushBack(Pair<K, V>(std::move(key), std::move(value)));
+			buckets[idx].pushBack(std::move(entry));
 			count++;
 		}
 
@@ -272,9 +296,10 @@ class HashTableChaining : public IDictionary<K, V> {
 		}
 
 		void clear() {
-			buckets.clear();
+			DynamicArray<DynamicArray<Pair<K, V>>> newBuckets;
+			newBuckets.resize(minCapacity);
+			buckets = std::move(newBuckets);
 			capacity = minCapacity;
-			buckets.resize(capacity);
 			count = 0;
 		}
 

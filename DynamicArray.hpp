@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 
 
@@ -38,13 +39,8 @@ class DynamicArray {
 
 		DynamicArray& operator=(const DynamicArray& other) {
 			if (this != &other) {
-				UnqPtr<T[]> newBuffer(other.capacity > 0 ? new T[other.capacity]() : nullptr);
-				for (size_t i = 0; i < other.size; i++) {
-					newBuffer[i] = other.buffer[i];
-				}
-				buffer = std::move(newBuffer);
-				size = other.size;
-				capacity = other.capacity;
+				DynamicArray tmp(other);
+				*this = std::move(tmp);
 			}
 			return *this;
 		}
@@ -74,7 +70,11 @@ class DynamicArray {
 			}
 			UnqPtr<T[]> newBuffer(new T[newCapacity]());
 			for (size_t i = 0; i < size; i++) {
-				newBuffer[i] = std::move(buffer[i]);
+				if constexpr (std::is_nothrow_move_assignable_v<T>) {
+					newBuffer[i] = std::move(buffer[i]);
+				} else {
+					newBuffer[i] = buffer[i];
+				}
 			}
 			buffer = std::move(newBuffer);
 			capacity = newCapacity;
@@ -91,18 +91,20 @@ class DynamicArray {
 		}
 
 		void pushBack(const T& value) {
+			T copy(value);
 			if (size == capacity) {
 				reserve(capacity == 0 ? 4 : capacity * 2);
 			}
-			buffer[size] = value;
+			buffer[size] = std::move(copy);
 			size++;
 		}
 
 		void pushBack(T&& value) {
+			T moved(std::move(value));
 			if (size == capacity) {
 				reserve(capacity == 0 ? 4 : capacity * 2);
 			}
-			buffer[size] = std::move(value);
+			buffer[size] = std::move(moved);
 			size++;
 		}
 
@@ -110,13 +112,14 @@ class DynamicArray {
 			if (index > size) {
 				throw std::out_of_range("Index out of range in DynamicArray::insertAt");
 			}
+			T copy(value);
 			if (size == capacity) {
 				reserve(capacity == 0 ? 4 : capacity * 2);
 			}
 			for (size_t i = size; i > index; i--) {
 				buffer[i] = std::move(buffer[i - 1]);
 			}
-			buffer[index] = value;
+			buffer[index] = std::move(copy);
 			size++;
 		}
 
@@ -124,13 +127,14 @@ class DynamicArray {
 			if (index > size) {
 				throw std::out_of_range("Index out of range in DynamicArray::insertAt");
 			}
+			T moved(std::move(value));
 			if (size == capacity) {
 				reserve(capacity == 0 ? 4 : capacity * 2);
 			}
 			for (size_t i = size; i > index; i--) {
 				buffer[i] = std::move(buffer[i - 1]);
 			}
-			buffer[index] = std::move(value);
+			buffer[index] = std::move(moved);
 			size++;
 		}
 

@@ -18,21 +18,6 @@ enum class SearchMode {
 };
 
 template <typename K, typename V>
-struct Entry {
-	K key{};
-	V value{};
-
-	Entry() = default;
-	Entry(const K& k, const V& v) : key(k), value(v) {}
-	Entry(K&& k, V&& v) : key(std::move(k)), value(std::move(v)) {}
-	explicit Entry(const K& k) : key(k), value() {}
-
-	bool operator<(const Entry<K, V>& other) const {
-		return key < other.key;
-	}
-};
-
-template <typename K, typename V>
 class SortedSeqDictionary;
 
 template <typename T>
@@ -53,7 +38,9 @@ class SortedSequence : public ISortedSequence<T> {
 			} else if (mode == SearchMode::GOLDEN_RATIO) {
 				offset = static_cast<size_t>(static_cast<double>(len) * 0.38196601125);
 			} else if (mode == SearchMode::RATIO) {
-				offset = (len * ratioP) / (ratioP + ratioQ);
+				long double num = static_cast<long double>(len) * static_cast<long double>(ratioP);
+				long double den = static_cast<long double>(ratioP) + static_cast<long double>(ratioQ);
+				offset = static_cast<size_t>(num / den);
 			} else {
 				offset = len / 2;
 			}
@@ -211,10 +198,8 @@ class SortedSequence : public ISortedSequence<T> {
 
 		SortedSequence& operator=(const SortedSequence& other) {
 			if (this != &other) {
-				data = other.data;
-				mode = other.mode;
-				ratioP = other.ratioP;
-				ratioQ = other.ratioQ;
+				SortedSequence tmp(other);
+				*this = std::move(tmp);
 			}
 			return *this;
 		}
@@ -346,7 +331,7 @@ class SortedSequence : public ISortedSequence<T> {
 			return true;
 		}
 
-		void clear() {
+		void clear() noexcept {
 			data.clear();
 		}
 
@@ -358,43 +343,58 @@ class SortedSequence : public ISortedSequence<T> {
 template <typename K, typename V>
 class SortedSeqDictionary : public IDictionary<K, V> {
 	private:
-		SortedSequence<Entry<K, V>> seq;
+		struct Entry {
+			K key{};
+			V value{};
+
+			Entry() = default;
+			Entry(const K& k, const V& v) : key(k), value(v) {}
+			Entry(K&& k, V&& v) : key(std::move(k)), value(std::move(v)) {}
+			explicit Entry(const K& k) : key(k), value() {}
+
+			bool operator<(const Entry& other) const {
+				return key < other.key;
+			}
+		};
+
+		SortedSequence<Entry> seq;
 
 		class Iterator : public IIterator<Pair<K, V>> {
 			private:
-				const DynamicArray<Entry<K, V>>* data;
+				const SortedSequence<Entry>* seqPtr;
 				size_t index = 0;
 				bool started = false;
 				bool valid = false;
 
 			public:
-				explicit Iterator(const DynamicArray<Entry<K, V>>* seqData) : data(seqData) {}
+				explicit Iterator(const SortedSequence<Entry>* sequence) : seqPtr(sequence) {}
 
 				Pair<K, V> getCurrentItem() const override {
 					if (!valid) {
 						throw std::out_of_range("Iterator is out of bounds in SortedSeqDictionary");
 					}
-					return Pair<K, V>((*data)[index].key, (*data)[index].value);
+					const Entry& item = seqPtr->get(index);
+					return Pair<K, V>(item.key, item.value);
 				}
 
 				bool hasNext() const override {
 					if (!started) {
-						return data->getSize() > 0;
+						return seqPtr->getLength() > 0;
 					}
 					if (!valid) {
 						return false;
 					}
-					return index + 1 < data->getSize();
+					return index + 1 < seqPtr->getLength();
 				}
 
 				bool next() override {
 					if (!started) {
 						started = true;
 						index = 0;
-						valid = data->getSize() > 0;
+						valid = seqPtr->getLength() > 0;
 						return valid;
 					}
-					if (valid && index + 1 < data->getSize()) {
+					if (valid && index + 1 < seqPtr->getLength()) {
 						index++;
 						return true;
 					}
@@ -406,7 +406,8 @@ class SortedSeqDictionary : public IDictionary<K, V> {
 					if (!valid) {
 						return false;
 					}
-					element = Pair<K, V>((*data)[index].key, (*data)[index].value);
+					const Entry& item = seqPtr->get(index);
+					element = Pair<K, V>(item.key, item.value);
 					return true;
 				}
 		};
@@ -422,7 +423,8 @@ class SortedSeqDictionary : public IDictionary<K, V> {
 
 		SortedSeqDictionary& operator=(const SortedSeqDictionary& other) {
 			if (this != &other) {
-				seq = other.seq;
+				SortedSeqDictionary tmp(other);
+				*this = std::move(tmp);
 			}
 			return *this;
 		}
@@ -446,11 +448,11 @@ class SortedSeqDictionary : public IDictionary<K, V> {
 		size_t getCapacity() const noexcept override { return seq.getCapacity(); }
 
 		bool containsKey(const K& key) const override {
-			return seq.indexOf(Entry<K, V>(key)) >= 0;
+			return seq.indexOf(Entry(key)) >= 0;
 		}
 
 		V& get(const K& key) override {
-			int idx = seq.indexOf(Entry<K, V>(key));
+			int idx = seq.indexOf(Entry(key));
 			if (idx < 0) {
 				throw std::out_of_range("Key not found in SortedSeqDictionary::get");
 			}
@@ -458,53 +460,53 @@ class SortedSeqDictionary : public IDictionary<K, V> {
 		}
 
 		const V& get(const K& key) const override {
-			int idx = seq.indexOf(Entry<K, V>(key));
+			int idx = seq.indexOf(Entry(key));
 			if (idx < 0) {
 				throw std::out_of_range("Key not found in SortedSeqDictionary::get");
 			}
-			return seq.data[static_cast<size_t>(idx)].value;
+			return seq.get(static_cast<size_t>(idx)).value;
 		}
 
 		void add(const K& key, const V& value) override {
-			if (seq.data.isEmpty() || seq.data[seq.data.getSize() - 1].key < key) {
-				seq.data.pushBack(Entry<K, V>(key, value));
+			if (seq.getIsEmpty() || seq.getLast().key < key) {
+				seq.data.pushBack(Entry(key, value));
 				return;
 			}
-			size_t idx = seq.lowerBound(Entry<K, V>(key));
-			if (idx < seq.data.getSize() && !(key < seq.data[idx].key)) {
+			size_t idx = seq.lowerBound(Entry(key));
+			if (idx < seq.getLength() && !(key < seq.get(idx).key)) {
 				seq.data[idx].value = value;
 				return;
 			}
-			seq.data.insertAt(idx, Entry<K, V>(key, value));
+			seq.data.insertAt(idx, Entry(key, value));
 		}
 
 		void add(K&& key, V&& value) override {
-			if (seq.data.isEmpty() || seq.data[seq.data.getSize() - 1].key < key) {
-				seq.data.pushBack(Entry<K, V>(std::move(key), std::move(value)));
+			if (seq.getIsEmpty() || seq.getLast().key < key) {
+				seq.data.pushBack(Entry(std::move(key), std::move(value)));
 				return;
 			}
-			size_t idx = seq.lowerBound(Entry<K, V>(key));
-			if (idx < seq.data.getSize() && !(key < seq.data[idx].key)) {
+			size_t idx = seq.lowerBound(Entry(key));
+			if (idx < seq.getLength() && !(key < seq.get(idx).key)) {
 				seq.data[idx].value = std::move(value);
 				return;
 			}
-			seq.data.insertAt(idx, Entry<K, V>(std::move(key), std::move(value)));
+			seq.data.insertAt(idx, Entry(std::move(key), std::move(value)));
 		}
 
 		void remove(const K& key) override {
-			int idx = seq.indexOf(Entry<K, V>(key));
+			int idx = seq.indexOf(Entry(key));
 			if (idx < 0) {
 				throw std::out_of_range("Key not found in SortedSeqDictionary::remove");
 			}
-			seq.data.removeAt(static_cast<size_t>(idx));
+			seq.removeAt(static_cast<size_t>(idx));
 		}
 
-		void clear() {
+		void clear() noexcept {
 			seq.clear();
 		}
 
 		UnqPtr<IIterator<Pair<K, V>>> getIterator() const override {
-			return UnqPtr<IIterator<Pair<K, V>>>(new Iterator(&seq.data));
+			return UnqPtr<IIterator<Pair<K, V>>>(new Iterator(&seq));
 		}
 };
 

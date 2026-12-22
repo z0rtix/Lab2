@@ -8,10 +8,12 @@
 #include "tests.hpp"
 
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <iomanip>
 #include <iostream>
-#include <limits>
+#include <sstream>
+#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -30,32 +32,62 @@ static const char* orderToRussianLabel(DataOrder order) {
 }
 
 static bool readInt(const char* prompt, int& outValue) {
+	std::string line;
 	while (true) {
 		std::cout << prompt;
-		if (std::cin >> outValue) {
-			return true;
-		}
-		if (std::cin.eof()) {
+		if (!std::getline(std::cin, line)) {
 			return false;
 		}
-		std::cin.clear();
-		std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-		std::cout << "Ошибка: введите целое число.\n";
+		std::istringstream iss(line);
+		int value = 0;
+		if (iss >> value) {
+			iss >> std::ws;
+			if (iss.eof()) {
+				outValue = value;
+				return true;
+			}
+		}
+		std::cout << "Ошибка: введите корректное целое число.\n";
 	}
 }
 
 static bool readDouble(const char* prompt, double& outValue) {
+	std::string line;
 	while (true) {
 		std::cout << prompt;
-		if (std::cin >> outValue) {
-			return true;
-		}
-		if (std::cin.eof()) {
+		if (!std::getline(std::cin, line)) {
 			return false;
 		}
-		std::cin.clear();
-		std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-		std::cout << "Ошибка: введите число.\n";
+		std::istringstream iss(line);
+		double value = 0.0;
+		if (iss >> value) {
+			iss >> std::ws;
+			if (iss.eof() && std::isfinite(value)) {
+				outValue = value;
+				return true;
+			}
+		}
+		std::cout << "Ошибка: введите корректное вещественное число.\n";
+	}
+}
+
+static bool readWord(const char* prompt, std::string& outValue) {
+	std::string line;
+	while (true) {
+		std::cout << prompt;
+		if (!std::getline(std::cin, line)) {
+			return false;
+		}
+		std::istringstream iss(line);
+		std::string word;
+		if (iss >> word) {
+			iss >> std::ws;
+			if (iss.eof()) {
+				outValue = std::move(word);
+				return true;
+			}
+		}
+		std::cout << "Ошибка: введите одно слово без пробелов.\n";
 	}
 }
 
@@ -132,7 +164,7 @@ void runMenu() {
 		std::cout << "6. Сменить режим бинарного поиска (1:1 / золотое / Фибоначчи / p:q)\n";
 		std::cout << "7. Показать состояние структур (размер, емкость, load factor)\n";
 		std::cout << "8. Демонстрация итераторов (обход первых 10 записей индексов)\n";
-		std::cout << "9. Запустить модульные тесты (16 блоков)\n";
+		std::cout << "9. Запустить модульные тесты (18 блоков)\n";
 		std::cout << "10. Запустить бенчмарк (хеш-таблица и 4 режима бинпоиска + benchmarks.csv)\n";
 		std::cout << "0. Выход\n";
 		std::cout << "---------------------------------------------------------------------\n";
@@ -179,11 +211,13 @@ void runMenu() {
 			std::string firstName;
 			std::string lastName;
 			double gpa = 0.0;
-			std::cout << "Имя (латиницей, без пробелов): ";
-			if (!(std::cin >> firstName)) break;
-			std::cout << "Фамилия (латиницей, без пробелов): ";
-			if (!(std::cin >> lastName)) break;
-			if (!readDouble("Средний балл (GPA): ", gpa)) break;
+			if (!readWord("Имя (латиницей, без пробелов): ", firstName)) break;
+			if (!readWord("Фамилия (латиницей, без пробелов): ", lastName)) break;
+			if (!readDouble("Средний балл (GPA, от 0.0 до 5.0): ", gpa)) break;
+			if (gpa < 0.0 || gpa > 5.0) {
+				std::cout << "Ошибка: средний балл должен быть в диапазоне от 0.0 до 5.0.\n";
+				continue;
+			}
 
 			size_t pos = students.getSize();
 			students.pushBack(Student(newId, firstName, lastName, gpa));
@@ -217,15 +251,27 @@ void runMenu() {
 			if (!readInt("Номер ID: ", number)) break;
 			PersonID key(series, number);
 
-			std::chrono::steady_clock::time_point t1 = std::chrono::steady_clock::now();
-			bool inHash = hashIdIndex.containsKey(key);
-			size_t hashIdx = inHash ? hashIdIndex.get(key) : 0;
-			std::chrono::steady_clock::time_point t2 = std::chrono::steady_clock::now();
+			bool inHash = false;
+			size_t hashIdx = 0;
+			auto t1 = std::chrono::steady_clock::now();
+			try {
+				hashIdx = hashIdIndex.get(key);
+				inHash = true;
+			} catch (const std::out_of_range&) {
+				inHash = false;
+			}
+			auto t2 = std::chrono::steady_clock::now();
 
-			std::chrono::steady_clock::time_point t3 = std::chrono::steady_clock::now();
-			bool inSorted = sortedIdIndex.containsKey(key);
-			size_t sortedIdx = inSorted ? sortedIdIndex.get(key) : 0;
-			std::chrono::steady_clock::time_point t4 = std::chrono::steady_clock::now();
+			bool inSorted = false;
+			size_t sortedIdx = 0;
+			auto t3 = std::chrono::steady_clock::now();
+			try {
+				sortedIdx = sortedIdIndex.get(key);
+				inSorted = true;
+			} catch (const std::out_of_range&) {
+				inSorted = false;
+			}
+			auto t4 = std::chrono::steady_clock::now();
 
 			long long hashNs = std::chrono::duration_cast<std::chrono::nanoseconds>(t2 - t1).count();
 			long long sortedNs = std::chrono::duration_cast<std::chrono::nanoseconds>(t4 - t3).count();
@@ -242,30 +288,64 @@ void runMenu() {
 			}
 		} else if (choice == 5) {
 			std::string lastName;
-			std::cout << "Фамилия (например, Morozov): ";
-			if (!(std::cin >> lastName)) break;
+			if (!readWord("Фамилия (например, Morozov): ", lastName)) break;
 
-			std::cout << "[Хеш-таблица] ";
-			if (hashNameIndex.containsKey(lastName)) {
-				const DynamicArray<size_t>& list = hashNameIndex.get(lastName);
-				std::cout << "Найдено записей: " << list.getSize() << "\n";
-				size_t toShow = list.getSize() > 15 ? 15 : list.getSize();
+			bool inHash = false;
+			const DynamicArray<size_t>* hashList = nullptr;
+			auto t1 = std::chrono::steady_clock::now();
+			try {
+				hashList = &hashNameIndex.get(lastName);
+				inHash = true;
+			} catch (const std::out_of_range&) {
+				inHash = false;
+			}
+			auto t2 = std::chrono::steady_clock::now();
+
+			bool inSorted = false;
+			const DynamicArray<size_t>* sortedList = nullptr;
+			auto t3 = std::chrono::steady_clock::now();
+			try {
+				sortedList = &sortedNameIndex.get(lastName);
+				inSorted = true;
+			} catch (const std::out_of_range&) {
+				inSorted = false;
+			}
+			auto t4 = std::chrono::steady_clock::now();
+
+			long long hashNs = std::chrono::duration_cast<std::chrono::nanoseconds>(t2 - t1).count();
+			long long sortedNs = std::chrono::duration_cast<std::chrono::nanoseconds>(t4 - t3).count();
+
+			std::cout << "[Хеш-таблица] (" << hashNs << " нс): ";
+			if (inHash) {
+				std::cout << "найдено записей: " << hashList->getSize() << "\n";
+				size_t toShow = hashList->getSize() > 15 ? 15 : hashList->getSize();
 				for (size_t i = 0; i < toShow; i++) {
-					std::cout << "  " << students[list[i]] << "\n";
+					std::cout << "  " << students[(*hashList)[i]] << "\n";
 				}
-				if (toShow < list.getSize()) {
-					std::cout << "  ... (и еще " << (list.getSize() - toShow) << " записей)\n";
+				if (toShow < hashList->getSize()) {
+					std::cout << "  ... (и еще " << (hashList->getSize() - toShow) << " записей)\n";
 				}
 			} else {
-				std::cout << "Записи не найдены.\n";
+				std::cout << "записи не найдены.\n";
 			}
 
-			std::cout << "[Бинарный поиск] ";
-			if (sortedNameIndex.containsKey(lastName)) {
-				std::cout << "Найдено записей: " << sortedNameIndex.get(lastName).getSize() << "\n";
+			std::cout << "[Бинарный поиск] (" << sortedNs << " нс): ";
+			if (inSorted) {
+				std::cout << "найдено записей: " << sortedList->getSize() << "\n";
 			} else {
-				std::cout << "Записи не найдены.\n";
+				std::cout << "записи не найдены.\n";
 			}
+
+			bool consistent = (inHash == inSorted);
+			if (consistent && inHash) {
+				consistent = (hashList->getSize() == sortedList->getSize());
+				for (size_t i = 0; consistent && i < hashList->getSize(); i++) {
+					if ((*hashList)[i] != (*sortedList)[i]) {
+						consistent = false;
+					}
+				}
+			}
+			std::cout << "[Согласованность] " << (consistent ? "Результаты обоих индексов полностью совпали.\n" : "ОШИБКА: расхождение между индексами!\n");
 		} else if (choice == 6) {
 			int modeChoice = 0;
 			if (!readInt("Режим (1 - Пополам, 2 - Золотое сечение, 3 - Фибоначчи, 4 - Пропорция p:q): ", modeChoice)) break;
@@ -301,16 +381,24 @@ void runMenu() {
 			sortedNameIndex.setSearchMode(currentMode, ratioP, ratioQ);
 			std::cout << "Установлен режим: " << modeToRussian(currentMode) << "\n";
 		} else if (choice == 7) {
+			std::ios_base::fmtflags savedFlags = std::cout.flags();
+			std::streamsize savedPrec = std::cout.precision();
 			std::cout << std::fixed << std::setprecision(2);
 			std::cout << "\n--- Состояние индексов по PersonID ---\n";
 			std::cout << "HashTableChaining:   элементов = " << hashIdIndex.getCount()
-			          << ", корзин = " << hashIdIndex.getCapacity()
-			          << ", load factor = " << hashIdIndex.getLoadFactor() << "\n";
+			          << ", емкость = " << hashIdIndex.getCapacity()
+			          << ", коэффициент заполнения = " << hashIdIndex.getLoadFactor() << "\n";
 			std::cout << "SortedSeqDictionary: элементов = " << sortedIdIndex.getCount()
-			          << ", емкость буфера = " << sortedIdIndex.getCapacity()
-			          << ", режим = " << modeToRussian(sortedIdIndex.getSearchMode()) << "\n";
+			          << ", емкость = " << sortedIdIndex.getCapacity()
+			          << ", режим поиска = " << modeToRussian(sortedIdIndex.getSearchMode());
+			if (sortedIdIndex.getSearchMode() == SearchMode::RATIO) {
+				std::cout << " (" << ratioP << ":" << ratioQ << ")";
+			}
+			std::cout << "\n";
+			std::cout.flags(savedFlags);
+			std::cout.precision(savedPrec);
 		} else if (choice == 8) {
-			std::cout << "\n--- Обход через IIterator: HashTableChaining (порядок корзин) ---\n";
+			std::cout << "\n--- Обход через IIterator: HashTableChaining ---\n";
 			UnqPtr<IIterator<Pair<PersonID, size_t>>> hashIt = hashIdIndex.getIterator();
 			size_t shown = 0;
 			while (hashIt->next() && shown < 10) {

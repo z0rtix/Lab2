@@ -27,9 +27,10 @@ class UnqPtr {
 
 		UnqPtr& operator=(UnqPtr&& other) noexcept {
 			if (this != &other) {
-				delete ptr;
+				T* old = ptr;
 				ptr = other.ptr;
 				other.ptr = nullptr;
+				delete old;
 			}
 			return *this;
 		}
@@ -47,8 +48,9 @@ class UnqPtr {
 
 		void reset(T* rawPtr = nullptr) noexcept {
 			if (ptr != rawPtr) {
-				delete ptr;
+				T* old = ptr;
 				ptr = rawPtr;
+				delete old;
 			}
 		}
 };
@@ -76,9 +78,10 @@ class UnqPtr<T[]> {
 
 		UnqPtr& operator=(UnqPtr&& other) noexcept {
 			if (this != &other) {
-				delete[] ptr;
+				T* old = ptr;
 				ptr = other.ptr;
 				other.ptr = nullptr;
+				delete[] old;
 			}
 			return *this;
 		}
@@ -95,8 +98,9 @@ class UnqPtr<T[]> {
 
 		void reset(T* rawPtr = nullptr) noexcept {
 			if (ptr != rawPtr) {
-				delete[] ptr;
+				T* old = ptr;
 				ptr = rawPtr;
+				delete[] old;
 			}
 		}
 };

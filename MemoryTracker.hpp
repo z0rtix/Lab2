@@ -50,7 +50,6 @@ class MemoryTracker {
 
 		int getValue() const noexcept { return value; }
 		bool operator<(const MemoryTracker& other) const noexcept { return value < other.value; }
-		bool operator==(const MemoryTracker& other) const noexcept { return value == other.value; }
 
 		static int getActiveCount() noexcept { return counter(); }
 		static void resetCount() noexcept { counter() = 0; }

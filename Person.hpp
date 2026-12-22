@@ -28,6 +28,11 @@ struct PersonID {
 	bool operator!=(const PersonID& other) const noexcept {
 		return !(*this == other);
 	}
+
+	friend std::ostream& operator<<(std::ostream& os, const PersonID& id) {
+		os << "[" << id.series << "-" << id.number << "]";
+		return os;
+	}
 };
 
 
@@ -63,8 +68,8 @@ class Student {
 		}
 
 		friend std::ostream& operator<<(std::ostream& os, const Student& st) {
-			os << "[" << st.id.series << "-" << st.id.number << "] "
-			   << st.firstName << " " << st.lastName << " (GPA: " << st.gpa << ")";
+			os << st.id << " " << st.firstName << " " << st.lastName
+			   << " (GPA: " << st.gpa << ")";
 			return os;
 		}
 };
@@ -102,8 +107,8 @@ class Teacher {
 		}
 
 		friend std::ostream& operator<<(std::ostream& os, const Teacher& tc) {
-			os << "[" << tc.id.series << "-" << tc.id.number << "] "
-			   << tc.firstName << " " << tc.lastName << " (Dept: " << tc.department << ")";
+			os << tc.id << " " << tc.firstName << " " << tc.lastName
+			   << " (Dept: " << tc.department << ")";
 			return os;
 		}
 };
@@ -111,10 +116,10 @@ class Teacher {
 
 template <>
 struct Hasher<PersonID> {
-	size_t operator()(const PersonID& id) const {
+	size_t operator()(const PersonID& id) const noexcept {
 		size_t h1 = std::hash<int>()(id.series);
 		size_t h2 = std::hash<int>()(id.number);
-		return h1 * 31 + h2;
+		return h1 * static_cast<size_t>(1000003) + h2;
 	}
 };
 
